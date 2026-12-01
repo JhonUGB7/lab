@@ -1,0 +1,38 @@
+Todo se ejecuta desde el CMD para que no marque ningun error
+
+
+Cargar la imagen
+
+
+docker load -i .\nombre_imagen.tar
+
+
+docker load -i .\trust.tar
+
+
+---------------------------------------------------------------------------------------------------------------------------------------------------
+Ver nombre de red e IPs de cada contenedor
+
+
+
+
+
+for /f %i in ('docker ps -q') do @docker inspect --format "{{.Name}} {{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{$net.IPAddress}} {{end}}" %i
+
+
+
+
+---------------------------------------------------------------------------------------------------------------------------------------------------
+Crear el contenedor
+
+
+
+docker run -d --name (nombre_para_contenedor) --network (red_labotatorio) --ip (ip_libre_de_red_laboratorio) -p 127.0.0.1:(puerto_libre):80 -p 127.0.0.1:(puerto_libre):22 trust:latest
+
+
+
+
+docker run -d --name trust1 --network lab_default --ip 172.18.0.5 -p 127.0.0.1:8082:80 -p 127.0.0.1:22222:22 trust:latest
+
+
+
