@@ -1,0 +1,138 @@
+COMANDOS – Mitigación de vulnerabilidades
+
+Laboratorio Trust de DockerLabs. Objetivo: 172.18.0.4.
+
+1. Protección de información sensible
+
+ps aux | grep php
+
+Identifica el proceso del servidor web. En Trust se confirmó el uso de PHP integrado mediante php -S 0.0.0.0:80 -t /var/www/html, no Apache. El directorio público es /var/www/html.
+
+find /var/www/ -name "secret.php"
+
+Busca el archivo por nombre (-name) dentro de /var/www/ y sus subdirectorios.
+
+cat /var/www/html/secret.php
+
+Muestra el contenido del archivo. Se observó código HTML y CSS que incluye el saludo «Hola Mario», información que facilita la identificación de un posible usuario del sistema.
+
+mkdir -p /var/www/private
+
+Crea un directorio fuera de la raíz pública; -p crea los directorios necesarios y evita un error si ya existe.
+
+mv /var/www/html/secret.php /var/www/private/
+
+Mueve el recurso fuera del directorio público, conservándolo como evidencia. Ejecutar como root y comprobar previamente que no existan dependencias ni un archivo de destino que deba conservarse.
+
+chown root:root /var/www/private
+chown root:root /var/www/private/secret.php
+
+Establece root como propietario y grupo de ambos recursos.
+
+chmod 700 /var/www/private
+chmod 600 /var/www/private/secret.php
+
+700 concede lectura, escritura y acceso al directorio únicamente al propietario. 600 concede lectura y escritura del archivo únicamente al propietario.
+
+ls -ld /var/www/private
+ls -l /var/www/private/secret.php
+
+Verifica propietario y permisos. -l muestra información detallada; -d muestra el directorio en sí.
+
+Desde Kali:
+
+curl -I http://172.18.0.4/secret.php
+
+Realiza una solicitud HTTP HEAD para comprobar que el recurso ya no está disponible. Resultado esperado: HTTP 404 Not Found. Se recomienda comprobar también una solicitud GET con curl -i http://172.18.0.4/secret.php.
+
+No es necesario reiniciar el servidor PHP. Esta mitigación sustituye la configuración anterior de Apache. Los resultados de verificación son esperados, no observados.
+
+
+2. Mitigación de contraseñas débiles
+
+passwd mario
+
+Cambia la contraseña del usuario mario para sustituir la credencial comprometida.
+
+apt update
+
+Actualiza los índices de paquetes de los repositorios.
+
+apt install libpam-pwquality -y
+
+Instala el módulo PAM de calidad de contraseñas; -y acepta automáticamente las confirmaciones.
+
+nano /etc/security/pwquality.conf
+
+Configura las siguientes políticas:
+
+    minlen = 15
+    minclass = 3
+    maxrepeat = 0
+    dictcheck = 1
+    usercheck = 1
+    enforce_for_root
+
+-   minlen: longitud calculada mínima de 15, sujeta a créditos de caracteres.
+-   minclass: exige tres clases de caracteres.
+-   maxrepeat: máximo de tres caracteres idénticos consecutivos.
+-   dictcheck: habilita comprobaciones mediante diccionario.
+-   usercheck: comprueba si la contraseña contiene el nombre de usuario.
+-   enforce_for_root: exige calidad incluso cuando root cambia contraseñas.
+
+Para exigir 15 caracteres reales, establecer dcredit, ucredit, lcredit y ocredit en 0.
+
+grep pam_pwquality /etc/pam.d/common-password
+
+Busca referencias al módulo en la configuración PAM de contraseñas para comprobar su integración.
+
+pam-auth-update
+
+Administra interactivamente los perfiles PAM y permite habilitar el perfil de calidad de contraseñas.
+
+Verificación: repetir passwd mario después de activar la política; las contraseñas existentes no se modifican automáticamente.
+
+3. Endurecimiento de SSH
+
+nano /etc/ssh/sshd_config
+
+Edita la configuración del servidor SSH:
+
+    MaxAuthTries 3
+    LoginGraceTime 30
+    PermitRootLogin no
+
+-   MaxAuthTries: tres intentos de autenticación por conexión.
+-   LoginGraceTime: 30 segundos para autenticarse.
+-   PermitRootLogin: prohíbe el acceso directo por SSH como root.
+
+service ssh restart
+
+Reinicia el servicio SSH para aplicar la configuración. Validar previamente con sshd -t. Estas medidas dificultan la fuerza bruta, pero no limitan globalmente todos los intentos distribuidos entre conexiones.
+
+4. Corrección de privilegios administrativos
+
+sudo -l -U mario
+
+Lista (-l) los permisos sudo del usuario especificado (-U mario).
+
+grep -Rn mario /etc/sudoers /etc/sudoers.d/
+
+Busca reglas que mencionen a mario. -R realiza una búsqueda recursiva siguiendo enlaces simbólicos; -n muestra números de línea.
+
+visudo
+
+Edita sudoers de forma segura y valida su sintaxis. Comentar la regla:
+
+    # mario ALL=(ALL) NOPASSWD: /usr/bin/vim
+
+desactiva la regla; mario identifica al usuario; ALL aplica a todos los hosts; (ALL) permite ejecutar como cualquier usuario; NOPASSWD omite la contraseña; /usr/bin/vim es el ejecutable autorizado. Si la regla está en sudoers.d, utilizar visudo -f con el archivo correspondiente.
+
+sudo -l -U mario
+
+Verifica que la autorización administrativa para Vim fue retirada. Si no hay otros permisos, el usuario no estará autorizado a utilizar sudo.
+
+id mario
+
+Muestra UID, GID y grupos del usuario; permite detectar pertenencia a grupos administrativos como sudo.
+
